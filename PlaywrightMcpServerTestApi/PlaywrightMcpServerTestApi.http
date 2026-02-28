@@ -1,0 +1,6 @@
+@PlaywrightMcpServerTestApi_HostAddress = http://localhost:5177
+
+GET {{PlaywrightMcpServerTestApi_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
