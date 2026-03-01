@@ -1,4 +1,6 @@
 ﻿using Microsoft.AspNetCore.Authentication.Negotiate;
+using Microsoft.AspNetCore.Server.HttpSys;
+using System.Runtime.InteropServices;
 
 var builder = WebApplication.CreateBuilder(args);
 

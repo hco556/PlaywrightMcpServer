@@ -2,6 +2,7 @@
   "profiles": {
     "PlaywrightMcpServer": {
       "commandName": "Project",
+      "commandLineArgs": "-- --http --port 8084 --headed",
       "launchBrowser": true,
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development"

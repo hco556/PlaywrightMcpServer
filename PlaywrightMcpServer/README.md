@@ -353,3 +353,5 @@ Both servers share the same `BrowserAutomation` class, ensuring consistent behav
 
 MIT License
 
+
+# https://blog.ni18.in/configure-playwright-custom-tls-ssl-certificate/

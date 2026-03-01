@@ -1,10 +1,12 @@
-// Copyright (c) Playwright MCP Server. All rights reserved.
+﻿// Copyright (c) Playwright MCP Server. All rights reserved.
 // Licensed under the MIT license.
 
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.Playwright;
+using System;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
-using Microsoft.Playwright;
 
 namespace PlaywrightMcpServer;
 
@@ -41,6 +43,7 @@ public sealed class BrowserAutomation : IAsyncDisposable
         return toolName switch
         {
             "browser_navigate" => await NavigateAsync(arguments),
+            "browser_navigateauth" => await NavigateWithAuthAsync(arguments),
             "browser_snapshot" => await SnapshotAsync(),
             "browser_click" => await ClickAsync(arguments),
             "browser_type" => await TypeAsync(arguments),
@@ -64,7 +67,76 @@ public sealed class BrowserAutomation : IAsyncDisposable
             _ => throw new InvalidOperationException($"Unknown tool: {toolName}")
         };
     }
+    private async Task EnsureBrowserWithAuthAsync()
+    {
+        await _browserLock.WaitAsync();
+        try
+        {
+            if (_playwright == null)
+            {
+                _playwright = await Playwright.CreateAsync();
+            }
+    
+            _browser = await _playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions
+            {
+                Headless = false, // NTLM often fails in headless mode
+                Channel = "chrome",
+               // Args = ["--start-maximized", "--incognito", "--auth-server-whitelist=\"_\"", "--auth-server-allowlist=\"*\""],
 
+                Args = new[] {
+                    "--ignore-certificate-errors",
+                    "--ignore-ssl-errors",
+                    "--incognito",
+                    "--auth-server-whitelist=\"_\"",
+                    "--auth-server-allowlist=\"*\"",
+                    "--allow-running-insecure-content",
+                    "--disable-web-security"
+                    }
+            });
+            //var context = await browser.NewContextAsync();
+            //var page = await context.NewPageAsync();
+            var username = @"DOMAIN\username";
+            var password = "password"; 
+            _context = await _browser.NewContextAsync(new BrowserNewContextOptions
+            {
+                IgnoreHTTPSErrors = true,
+                JavaScriptEnabled = true,
+                //ExtraHTTPHeaders = new Dictionary<string, string> {
+                //    ["Authorization"] = "Bearer YOUR_TOKEN"
+                //},
+                //    ClientCertificates =
+                //[
+                //    new()
+                //    {
+                //        Origin = "https://localhost:10000",
+                //        CertPath = TestUtils.GetAsset("client-certificates/client/trusted/cert.pem"),
+                //        KeyPath = TestUtils.GetAsset("client-certificates/client/trusted/key.pem"),
+                //    }
+                //]
+                // Proxy= 
+                HttpCredentials = new HttpCredentials
+                {
+                    Username = username,
+                    Password = password
+                }
+              //  ViewportSize = ViewportSize.NoViewport
+
+            });
+
+            if (_currentPage == null || _currentPage.IsClosed)
+            {
+                _currentPage = await _context.NewPageAsync();
+                SetupPageEventHandlers(_currentPage);
+            }
+
+        }
+        finally
+        {
+            _browserLock.Release();
+        }
+
+
+    }
     private async Task EnsureBrowserAsync()
     {
         await _browserLock.WaitAsync();
@@ -111,6 +183,23 @@ public sealed class BrowserAutomation : IAsyncDisposable
     {
         page.Console += (_, msg) => _consoleMessages.Add(msg);
         page.Request += (_, req) => _networkRequests.Add(req);
+    }
+    private async Task<string> NavigateWithAuthAsync(JsonNode? arguments)
+    {
+        var url = arguments?["url"]?.GetValue<string>()
+             ?? throw new ArgumentException("Missing required parameter: url");
+
+        await EnsureBrowserWithAuthAsync();
+        var response = await _currentPage!.GotoAsync(url);
+
+        return JsonSerializer.Serialize(new
+        {
+            success = true,
+            url = _currentPage.Url,
+            title = await _currentPage.TitleAsync(),
+            status = response?.Status
+        }, s_jsonOptions);
+
     }
 
     private async Task<string> NavigateAsync(JsonNode? arguments)
